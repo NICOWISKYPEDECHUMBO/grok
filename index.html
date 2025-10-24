@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>PDF → Painel (por GUIA) + Filtros locais</title>
+<style>
+  :root{
+    --bg1:#2b2f36; --bg2:#1f2329;
+    --accent:#00e676; --accent2:#00c853;
+    --panel:#0d1117; --card:rgba(255,255,255,.06);
+    --border:rgba(255,255,255,.1);
+    --hlrow: rgba(0,230,118,.14);
+  }
+  *{box-sizing:border-box}
+  body{
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg, var(--bg1), var(--bg2));
+    min-height:100vh; margin:0; color:#fff;
+    display:flex; align-items:flex-start; justify-content:center;
+  }
+  .container{
+    width:98%; max-width:1600px;
+    background:rgba(0,0,0,.30);
+    border-radius:16px; padding:22px;
+    box-shadow:0 10px 24px rgba(0,0,0,0.25);
+    margin:18px 0;
+  }
+  header{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap}
+  h1{font-size:22px; margin:0}
+  .sub{opacity:.9; margin:4px 0 0; font-size:13px}
+  .badge{display:inline-block; padding:4px 8px; border-radius:999px; background:rgba(255,255,255,.2); margin-left:6px; font-size:11px}
+
+  .panel{
+    margin-top:14px;
+    background:var(--panel); border-radius:14px; border:1px solid var(--border);
+    overflow:hidden; display:flex; flex-direction:column; min-height:520px;
+  }
+  .panel-head{
+    padding:10px 12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+    background:rgba(255,255,255,.05); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:2;
+  }
+  .panel-title{font-weight:700; font-size:15px; margin-right:auto}
+  .panel-body{padding:14px; max-height:70vh; overflow:auto}
+
+  .card{ background: var(--card); border:1px solid var(--border); border-radius:14px; padding:14px; }
+  .row{display:flex; gap:10px; flex-wrap:wrap; margin:10px 0}
+  .row > *{flex:1 1 200px}
+  input[type="file"]{background:#fff; color:#333; border-radius:10px; padding:10px; width:100%}
+  select, input[type="number"], input[type="text"], textarea{width:100%; padding:10px; border-radius:10px; border:0}
+  button{background:var(--accent); border:none; border-radius:12px; padding:10px 14px; font-size:14px; cursor:pointer; font-weight:700; user-select:none}
+  button:hover{ background:var(--accent2) }
+  .btn-secondary{background:rgba(255,255,255,.16); color:#fff; font-weight:600; border:1px solid rgba(255,255,255,.24)}
+  .progress{font-weight:bold; min-height:22px}
+  .bar{height:10px; background:rgba(255,255,255,.25); border-radius:999px; overflow:hidden; margin-top:6px}
+  .bar > span{display:block; height:100%; width:0%; background:#fff; border-radius:999px; transition:width .25s ease}
+  .error{display:none; margin-top:8px; background:#ff3b30; color:#fff; padding:8px; border-radius:8px; font-size:13px; white-space:pre-wrap}
+  .saveState{margin-top:6px; font-size:12px; opacity:.9}
+
+  /* Busca */
+  .findbar{display:flex; align-items:center; gap:6px; flex-wrap:wrap; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.18); padding:6px 8px; border-radius:10px}
+  .findbar input{flex:1 1 240px; min-width:200px; padding:8px 10px; border-radius:8px; border:0; outline:none}
+  .find-count{font-size:12px; opacity:.9; min-width:56px; text-align:right}
+  .findopt{display:flex; align-items:center; gap:4px; font-size:12px; opacity:.95}
+  mark.hl{background:#ffda4a; color:#000; padding:0 2px; border-radius:3px}
+  mark.hl.active{background:#ffd000; outline:2px solid #fff}
+
+  /* Páginas */
+  details.page{border:1px solid rgba(255,255,255,.08); border-radius:10px; background:rgba(255,255,255,.03); margin-bottom:12px}
+  details.page summary{cursor:pointer; padding:10px 12px; font-weight:700; list-style:none; outline:none}
+  details.page[open] summary{background:rgba(255,255,255,.05)}
+  .page-tools{display:flex; gap:8px; padding:8px 12px; border-top:1px dashed rgba(255,255,255,.12); background:rgba(255,255,255,.02)}
+  .editable{
+    padding:14px; white-space:pre-wrap; line-height:1.55; font-size:15px;
+    background:#0f1317; border-top:1px solid rgba(255,255,255,.06);
+    outline:none; min-height:140px;
+  }
+
+  /* GUIA (arquivo) */
+  .guide{border:1px solid var(--border); border-radius:12px; margin-bottom:18px; background:rgba(255,255,255,.03)}
+  .guide-head{
+    display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+    padding:10px 12px; border-bottom:1px solid rgba(255,255,255,.12);
+    background:rgba(255,255,255,.05);
+  }
+  .guide-name{font-weight:800}
+  .guide-controls{display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-left:auto}
+  .guide-body{padding:10px}
+
+  /* Tabela de colunas por GUIA */
+  .guide-cols{margin-top:8px; border:1px dashed rgba(255,255,255,.25); border-radius:10px; padding:8px}
+  table{width:100%; border-collapse:collapse; font-size:14px}
+  th, td{border:1px solid rgba(255,255,255,.2); padding:8px; vertical-align:top}
+  th{background:rgba(255,255,255,.08)}
+  td .cell-wrap{display:flex; align-items:center; gap:8px}
+  td .cell-text{flex:1 1 auto; word-break:break-word}
+  td .cell-del{flex:0 0 auto}
+  .row-selected{background:var(--hlrow)}
+  .muted{opacity:.75}
+</style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>PDF → Painel <span class="badge">GUIAS com filtros locais</span></h1>
+        <p class="sub">Até 50 PDFs (sem duplicar). Filtros/colunas por GUIA (arquivo), “Próxima/Anterior (doc)” em loop, X em coluna/célula/linha.</p>
+      </div>
+      <div style="min-width:280px">
+        <div class="progress">
+          <div id="progressText"></div>
+          <div class="bar"><span id="progressBar"></span></div>
+        </div>
+        <div class="saveState" id="saveState">⏳</div>
+      </div>
+    </header>
+
+    <!-- Busca global (opcional, só visual) -->
+    <div class="panel" id="resultsPanel">
+      <div class="panel-head">
+        <div class="panel-title" id="panelTitle">Resultados (nenhum documento)</div>
+        <div class="findbar">
+          <input id="findInput" type="text" placeholder="Buscar (Enter / Shift+Enter)"/>
+          <label class="findopt"><input type="checkbox" id="optCase"> Aa</label>
+          <label class="findopt"><input type="checkbox" id="optWhole"> Palavra inteira</label>
+          <label class="findopt"><input type="checkbox" id="optEnterNav" checked> Enter navega</label>
+          <button class="btn-secondary" id="findPrevBtn" type="button">◀</button>
+          <button id="findNextBtn" type="button">▶</button>
+          <span class="find-count" id="findCount">0/0</span>
+          <button class="btn-secondary" id="findClearBtn" type="button">Limpar</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="card">
+          <div class="row">
+            <input type="file" id="fileInput" accept="application/pdf" multiple />
+          </div>
+          <div class="row">
+            <select id="langSelect" title="Idioma OCR">
+              <option value="por+eng" selected>Português + Inglês</option>
+              <option value="por">Português</option>
+              <option value="eng">Inglês</option>
+              <option value="spa">Espanhol</option>
+              <option value="por+eng+spa">PT + EN + ES</option>
+            </select>
+            <select id="modeSelect" title="Modo de extração">
+              <option value="auto" selected>Automático</option>
+              <option value="text">Somente texto (PDF)</option>
+              <option value="ocr">Forçar OCR</option>
+            </select>
+            <input id="dpiInput" type="number" min="72" max="360" step="1" value="200" title="DPI base (maior = mais nítido/lento)"/>
+          </div>
+          <div class="row">
+            <label class="findopt" style="flex:1 1 160px">
+              <input type="checkbox" id="hiQuality" checked>
+              Alta precisão (OCR): DPI↑ + PSM otimizado + espaços preservados
+            </label>
+            <select id="psmSelect" title="PSM (segmentação de página)">
+              <option value="3">PSM 3 — automático</option>
+              <option value="6" selected>PSM 6 — bloco de texto uniforme</option>
+              <option value="11">PSM 11 — linha única</option>
+              <option value="12">PSM 12 — palavra única</option>
+            </select>
+          </div>
+          <div class="row">
+            <button id="convertBtn" type="button">Processar PDF(s)</button>
+            <button class="btn-secondary" id="diagBtn" type="button">Testar ambiente</button>
+          </div>
+          <div class="error" id="errorBox" style="display:none"></div>
+        </div>
+
+        <!-- Guias renderizadas aqui -->
+        <div id="guidesContainer" style="margin-top:10px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- libs -->
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <script>try{pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js"}catch(e){}</script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <script>
+  // ========= Refs / Estado =========
+  const $=id=>document.getElementById(id);
+  const LS_KEY="pdf_guias_filtro_local_v1";
+  const saveState=$("saveState"), errorBox=$("errorBox");
+  const fileInput=$("fileInput"), langSelect=$("langSelect"), modeSelect=$("modeSelect"), dpiInput=$("dpiInput");
+  const convertBtn=$("convertBtn"), diagBtn=$("diagBtn");
+  const progressText=$("progressText"), progressBar=$("progressBar");
+  const findInput=$("findInput"), findPrevBtn=$("findPrevBtn"), findNextBtn=$("findNextBtn"), findClearBtn=$("findClearBtn"), findCount=$("findCount");
+  const optCase=$("optCase"), optWhole=$("optWhole"), optEnterNav=$("optEnterNav");
+  const hiQuality=$("hiQuality"), psmSelect=$("psmSelect");
+  const panelTitle=$("panelTitle");
+  const guidesContainer=$("guidesContainer");
+
+  let allDocs=[]; // [{name, pages, texts:[ per page string ]}]
+  let pageTexts=[]; // concat de todas, se precisar (não essencial aqui)
+  let docCols = {}; // por guia: { colNames:[], colData:[], tokenStream:[], tokenCursor:[], selectedRow:-1, selectedCell:{r,c} }
+
+  function setProgress(msg,frac=null){
+    progressText.textContent=msg||"";
+    if(frac!==null){ const pct=Math.max(0,Math.min(100,Math.round(frac*100))); progressBar.style.width=pct+"%"; }
+  }
+  function showError(e){ errorBox.style.display="block"; errorBox.textContent=(typeof e==="string")?e: (e&&e.message)||String(e); }
+  function clearError(){ errorBox.style.display="none"; errorBox.textContent=""; }
+
+  // ========= PDF / OCR =========
+  async function extractTextViaPDFjs(page){
+    const tc = await page.getTextContent({normalizeWhitespace:true});
+    const items = (tc.items||[]).map(it => ({ str: it.str||"", x:(it.transform&&it.transform[4])||0, y:(it.transform&&it.transform[5])||0 }));
+    const tol = 3; items.sort((a,b)=> b.y - a.y || a.x - b.x);
+    const lines = [];
+    for(const it of items){
+      let line = lines.find(l => Math.abs(l.y - it.y) <= tol);
+      if(!line){ line = {y: it.y, parts: []}; lines.push(line); }
+      line.parts.push(it);
+    }
+    const text = lines.map(l => l.parts.sort((a,b)=>a.x-b.x).map(p=>p.str).join(" ").replace(/\s+/g," ").trim()).join("\n");
+    return text.trim();
+  }
+  async function ocrPageViaTesseract(page,lang,scale,psm,hi){
+    const viewport=page.getViewport({scale});
+    const canvas=document.createElement("canvas");
+    const ctx=canvas.getContext("2d",{willReadFrequently:true});
+    canvas.width=Math.floor(viewport.width); canvas.height=Math.floor(viewport.height);
+    await page.render({canvasContext:ctx,viewport}).promise;
+    const opts={ logger: m => { if (m.status==='recognizing text' && m.progress!=null) setProgress(`OCR… ${Math.round(m.progress*100)}%`, null); } };
+    if (hi){ opts.tessedit_pageseg_mode=Number(psm)||6; opts.preserve_interword_spaces="1"; } else { opts.tessedit_pageseg_mode=Number(psm)||3; }
+    const png=canvas.toDataURL("image/png");
+    const {data:{text}}=await Tesseract.recognize(png, lang, opts);
+    return (text||"").replace(/\s+\n/g,"\n").trim();
+  }
+
+  // ========= Render de GUIAS =========
+  function ensureGuideState(name){
+    if(!docCols[name]){
+      docCols[name] = {
+        colNames:[], colData:[], tokenStream:[], tokenCursor:[], selectedRow:-1, selectedCell:{r:-1,c:-1}
+      };
+    }
+    return docCols[name];
+  }
+
+  function tokenize(str){ return (str||"").match(/[A-Za-zÀ-ÿ0-9_%\-./]+/g) || []; }
+
+  function findTermPos(raw, term, caseS, whole){
+    if(!raw || !term) return -1;
+    const src = caseS ? raw : raw.toLowerCase();
+    const ndl = caseS ? term : term.toLowerCase();
+    if(whole){
+      const esc = ndl.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+      const flags = caseS ? "" : "i";
+      const rx = new RegExp(`(^|\\W)${esc}(?=\\W|$)`, flags);
+      const m = rx.exec(src);
+      return m ? (m.index + (m[1]?m[1].length:0)) : -1;
+    }else{
+      return src.indexOf(ndl);
+    }
+  }
+  function nextWordFrom(raw, term, caseS, whole, startIdx=0){
+    const srcPos = findTermPos(raw, term, caseS, whole);
+    if(srcPos<0) return {word:"", at:-1, len:0};
+    const from = Math.max(startIdx, srcPos + term.length);
+    const after = raw.slice(from);
+    const m2 = after.match(/[^\S\r\n]*([A-Za-zÀ-ÿ0-9_%\-./]+)/);
+    const word = m2 ? m2[1] : "";
+    if(!word) return {word:"", at:-1, len:0};
+    const gap = (after.match(/^[^\S\r\n]*/)?.[0]?.length || 0);
+    return {word, at: from + gap, len: word.length};
+  }
+
+  function buildTokenStreamForGuide(guide, term){
+    const caseS=!!optCase?.checked, whole=!!optWhole?.checked;
+    const lines=[];
+    for(const txt of guide.texts){ // por página
+      const split = (txt||"").split(/\r?\n/);
+      for(const ln of split){ lines.push(ln); }
+    }
+    if(!lines.length) return [];
+
+    // achar 1ª ocorrência do termo
+    let startLine=-1, startPos=-1;
+    for(let i=0;i<lines.length;i++){
+      const pos = findTermPos(lines[i], term, caseS, whole);
+      if(pos>=0){ startLine=i; startPos=pos+term.length; break; }
+    }
+    if(startLine<0) return [];
+
+    const out=[];
+    // a partir da ocorrência
+    {
+      const tail=(lines[startLine]||"").slice(startPos);
+      const toks=tokenize(tail);
+      for(const w of toks){ out.push({word:w, lineIndex:startLine, rawLine:lines[startLine]}); }
+    }
+    // até o fim
+    for(let i=startLine+1;i<lines.length;i++){
+      const toks=tokenize(lines[i]||"");
+      for(const w of toks){ out.push({word:w, lineIndex:i, rawLine:lines[i]}); }
+    }
+    // wrap do começo até antes da ocorrência
+    for(let i=0;i<startLine;i++){
+      const toks=tokenize(lines[i]||"");
+      for(const w of toks){ out.push({word:w, lineIndex:i, rawLine:lines[i]}); }
+    }
+    {
+      const head=(lines[startLine]||"").slice(0,startPos);
+      const toks=tokenize(head);
+      for(const w of toks){ out.push({word:w, lineIndex:startLine, rawLine:lines[startLine]}); }
+    }
+    return out;
+  }
+
+  function renderOneGuide(guide){
+    const gState = ensureGuideState(guide.name);
+
+    const wrap=document.createElement("div"); wrap.className="guide";
+
+    // Cabeçalho + controles desta GUIA
+    const head=document.createElement("div"); head.className="guide-head";
+    const title=document.createElement("div"); title.className="guide-name";
+    title.textContent = `${guide.name} — ${guide.pages} pág.`;
+    head.appendChild(title);
+
+    // Controles (ao lado do nome)
+    const controls=document.createElement("div"); controls.className="guide-controls";
+
+    const termInput=document.createElement("input");
+    termInput.type="text"; termInput.placeholder="Termo desta guia (ex.: autenticidade)"; termInput.style.minWidth="200px";
+
+    const nextWordChk=document.createElement("label"); nextWordChk.className="findopt"; nextWordChk.style.flex="0 0 auto";
+    const nextChk=document.createElement("input"); nextChk.type="checkbox";
+    nextWordChk.appendChild(nextChk);
+    nextWordChk.appendChild(document.createTextNode(" Próxima palavra (ao criar)"));
+
+    const colNameInput=document.createElement("input");
+    colNameInput.type="text"; colNameInput.placeholder="Nome da coluna (ex.: Autenticidade)"; colNameInput.style.minWidth="160px";
+
+    const sendBtn=document.createElement("button");
+    sendBtn.textContent="Enviar para essa coluna";
+
+    const docNext=document.createElement("button");
+    docNext.className="btn-secondary"; docNext.textContent="Próxima (doc)";
+
+    const docPrev=document.createElement("button");
+    docPrev.className="btn-secondary"; docPrev.textContent="Anterior (doc)";
+
+    controls.appendChild(termInput);
+    controls.appendChild(colNameInput);
+    controls.appendChild(sendBtn);
+    controls.appendChild(nextWordChk);
+    controls.appendChild(docNext);
+    controls.appendChild(docPrev);
+    head.appendChild(controls);
+
+    wrap.appendChild(head);
+
+    // Tabela de colunas desta GUIA
+    const colsBox=document.createElement("div"); colsBox.className="guide-cols";
+    const table=document.createElement("table");
+    const thead=document.createElement("thead");
+    const headRow=document.createElement("tr");
+    const tbody=document.createElement("tbody");
+
+    // funções auxiliares locais
+    function renderTable(){
+      headRow.innerHTML="";
+      const cols=gState.colNames;
+      if(!cols.length){
+        headRow.innerHTML = "<th class='muted'>Sem colunas nesta guia</th>";
+        thead.innerHTML=""; thead.appendChild(headRow);
+        tbody.innerHTML="";
+        return;
+      }
+      // primeira célula vazia (para botões por linha)
+      const firstTh=document.createElement("th"); firstTh.textContent=""; headRow.appendChild(firstTh);
+
+      cols.forEach((name,c)=>{
+        const th=document.createElement("th");
+        const span=document.createElement("span"); span.textContent=name; th.appendChild(span);
+        // Próx/Ant do DOC para esta coluna
+        const bNext=document.createElement("button"); bNext.className="btn-secondary"; bNext.style.marginLeft="8px"; bNext.textContent="Próxima (doc)";
+        const bPrev=document.createElement("button"); bPrev.className="btn-secondary"; bPrev.textContent="Anterior (doc)";
+        bNext.addEventListener("click",()=>docStep(c, +1));
+        bPrev.addEventListener("click",()=>docStep(c, -1));
+        th.appendChild(bNext); th.appendChild(bPrev);
+        // X coluna
+        const bDel=document.createElement("button"); bDel.className="btn-secondary"; bDel.style.marginLeft="8px"; bDel.textContent="×";
+        bDel.title="Remover esta coluna (somente nesta guia)";
+        bDel.addEventListener("click",()=>{
+          gState.colNames.splice(c,1);
+          gState.colData.splice(c,1);
+          gState.tokenStream.splice(c,1);
+          gState.tokenCursor.splice(c,1);
+          if(gState.selectedCell?.c===c){ gState.selectedCell={r:-1,c:-1}; }
+          renderTable(); saveAll();
+        });
+        th.appendChild(bDel);
+        headRow.appendChild(th);
+      });
+      thead.innerHTML=""; thead.appendChild(headRow);
+
+      // Corpo
+      tbody.innerHTML="";
+      const maxRows = gState.colData.reduce((m,col)=>Math.max(m,(col?col.length:0)),0) || Math.max(1,(gState.selectedRow??0)+1);
+      for(let r=0;r<maxRows;r++){
+        const tr=document.createElement("tr");
+        if(r===gState.selectedRow) tr.classList.add("row-selected");
+        // célula de ações por linha
+        const tdActions=document.createElement("td");
+        // X linha
+        const bDelRow=document.createElement("button"); bDelRow.className="btn-secondary"; bDelRow.textContent="×";
+        bDelRow.title="Remover todos os itens desta linha";
+        bDelRow.addEventListener("click",()=>{
+          for(let c=0;c<gState.colNames.length;c++){
+            if(gState.colData[c]) gState.colData[c][r]=undefined;
+          }
+          renderTable(); saveAll();
+        });
+        // copiar linha
+        const bCopyRow=document.createElement("button"); bCopyRow.className="btn-secondary"; bCopyRow.textContent="Copiar linha";
+        bCopyRow.addEventListener("click",()=>{
+          const row=[]; for(let c=0;c<gState.colNames.length;c++){ const cell=(gState.colData[c]||[])[r]; row.push(cell?cell.text||"": ""); }
+          copyText(toCSV([row]));
+        });
+        tdActions.appendChild(bDelRow);
+        tdActions.appendChild(bCopyRow);
+        tr.appendChild(tdActions);
+
+        for(let c=0;c<gState.colNames.length;c++){
+          const td=document.createElement("td");
+          td.dataset.r=r; td.dataset.c=c;
+
+          const cell=(gState.colData[c]||[])[r];
+
+          const wrap=document.createElement("div"); wrap.className="cell-wrap";
+          const span=document.createElement("div"); span.className="cell-text"; span.textContent = cell ? (cell.text||"") : "";
+          wrap.appendChild(span);
+
+          const del=document.createElement("button"); del.className="btn-secondary cell-del"; del.textContent="×";
+          del.title="Remover apenas esta célula"; del.addEventListener("click",(e)=>{ e.stopPropagation(); if(!gState.colData[c]) gState.colData[c]=[]; gState.colData[c][r]=undefined; renderTable(); saveAll(); });
+          wrap.appendChild(del);
+
+          td.appendChild(wrap);
+          td.addEventListener("click",()=>{
+            gState.selectedRow = (gState.selectedRow===r ? -1 : r);
+            gState.selectedCell = {r,c};
+            renderTable(); saveAll();
+          });
+
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+    }
+
+    // Cópia (helper)
+    function toCSV(rows){
+      return rows.map(r=>r.map(v=>{
+        const s=(v==null?"":String(v));
+        return /[",;\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s;
+      }).join(";")).join("\n");
+    }
+    function copyText(txt){ if(!txt){ alert("Nada para copiar."); return; } navigator.clipboard.writeText(txt); }
+
+    // Enviar para coluna (desta GUIA)
+    function ensureColByName(colName){
+      const idx = gState.colNames.indexOf(colName);
+      if(idx>=0) return idx;
+      if(gState.colNames.length>=20){ alert("Limite de 20 colunas por guia."); return -1; }
+      gState.colNames.push(colName); gState.colData.push([]); gState.tokenStream.push([]); gState.tokenCursor.push(-1);
+      return gState.colNames.length-1;
+    }
+    function getFilteredItemsInGuide(term, wantNextWord){
+      const caseS=!!optCase?.checked, whole=!!optWhole?.checked;
+      const out=[];
+      for(const pageText of guide.texts){
+        const lines=(pageText||"").split(/\r?\n/);
+        for(const raw0 of lines){
+          const raw=(raw0||"").trim(); if(!raw) continue;
+          const pos = findTermPos(raw, term, caseS, whole);
+          if(pos<0) continue;
+          if(wantNextWord){
+            const {word}=nextWordFrom(raw, term, caseS, whole, pos+term.length);
+            if(!word) continue;
+            out.push({text:word, raw});
+          }else{
+            out.push({text:raw, raw});
+          }
+        }
+      }
+      return out;
+    }
+    sendBtn.addEventListener("click",()=>{
+      const term = (termInput.value||"").trim();
+      if(!term){ alert("Digite o termo desta guia (ex.: autenticidade)."); return; }
+      const colName = (colNameInput.value||"").trim() || term;
+      const idx = ensureColByName(colName); if(idx<0) return;
+      const items = getFilteredItemsInGuide(term, !!nextChk.checked);
+      if(!items.length){ alert("Nada encontrado nesta guia com esse termo."); return; }
+      if(!gState.colData[idx]) gState.colData[idx]=[];
+      for(const it of items){ gState.colData[idx].push({ text: it.text, raw: it.raw, _offset: 0 }); }
+      gState.selectedRow = Math.max(gState.selectedRow, (gState.colData[idx].length-1));
+      renderTable(); saveAll();
+    });
+
+    // Próxima/Anterior (doc) em loop (palavra por palavra, nesta GUIA)
+    function ensureStreamForColumn(c, term){
+      if(!gState.tokenStream[c]) gState.tokenStream[c]=[];
+      if(gState.tokenStream[c].__term!==term || !gState.tokenStream[c].length){
+        const stream = buildTokenStreamForGuide(guide, term);
+        gState.tokenStream[c]=stream; gState.tokenStream[c].__term=term; gState.tokenCursor[c]=-1;
+      }
+      return gState.tokenStream[c];
+    }
+    function docStep(c, dir){
+      const term=(termInput.value||"").trim();
+      if(!term){ alert("Digite o termo desta guia primeiro."); return; }
+      const stream = ensureStreamForColumn(c, term);
+      if(!stream.length){ alert("Termo não encontrado nesta guia."); return; }
+      let cur=(gState.tokenCursor[c]??-1)+dir;
+      const n=stream.length; cur=((cur % n)+n)%n; gState.tokenCursor[c]=cur;
+
+      let row = gState.selectedRow>=0 ? gState.selectedRow : 0;
+      if(!gState.colData[c]) gState.colData[c]=[];
+
+      const hit=stream[cur];
+      gState.colData[c][row] = { text: hit.word, raw: hit.rawLine, _offset: 0 };
+      renderTable(); saveAll();
+    }
+    docNext.addEventListener("click",()=>{ // usa primeira coluna como alvo, se existir, senão cria “Resultados”
+      let c = gState.selectedCell?.c ?? 0;
+      if(gState.colNames.length===0){ const idx=ensureColByName("Resultados"); if(idx<0) return; c=idx; }
+      else if(c<0){ c=0; }
+      docStep(c,+1);
+    });
+    docPrev.addEventListener("click",()=>{
+      let c = gState.selectedCell?.c ?? 0;
+      if(gState.colNames.length===0){ const idx=ensureColByName("Resultados"); if(idx<0) return; c=idx; }
+      else if(c<0){ c=0; }
+      docStep(c,-1);
+    });
+
+    // Copiar tudo (CSV) e coluna/seleção ficam por seleção manual (CTRL+C padrão)
+    const toolsRow=document.createElement("div"); toolsRow.className="row"; toolsRow.style.marginTop="8px";
+    const copyAllBtn=document.createElement("button"); copyAllBtn.className="btn-secondary"; copyAllBtn.textContent="Copiar TUDO (CSV) desta guia";
+    copyAllBtn.addEventListener("click",()=>{
+      if(!gState.colNames.length){ alert("Sem colunas nesta guia."); return; }
+      const maxRows = gState.colData.reduce((m,col)=>Math.max(m,(col?col.length:0)),0);
+      const rows=[]; rows.push(gState.colNames.slice());
+      for(let r=0;r<maxRows;r++){
+        const row=[]; for(let c=0;c<gState.colNames.length;c++){ const cell=(gState.colData[c]||[])[r]; row.push(cell?cell.text||"": ""); }
+        rows.push(row);
+      }
+      copyText(toCSV(rows));
+    });
+    toolsRow.appendChild(copyAllBtn);
+    colsBox.appendChild(toolsRow);
+
+    table.appendChild(thead); table.appendChild(tbody); colsBox.appendChild(table);
+    wrap.appendChild(colsBox);
+
+    // Páginas desta GUIA
+    const body=document.createElement("div"); body.className="guide-body";
+    for(let i=0;i<guide.pages;i++){
+      const globalIndex = guide._startIndex + i; // índice no pageTexts
+      const d=document.createElement("details"); d.className="page"; d.open=(i===0);
+      const s=document.createElement("summary"); s.textContent=`Página ${i+1}`; d.appendChild(s);
+      const ed=document.createElement("div"); ed.className="editable"; ed.contentEditable="true"; ed.spellcheck=false;
+      ed.textContent = guide.texts[i]||"";
+      // atualizar texto da página desta GUIA
+      ((gi,pi)=>{
+        ed.addEventListener("input",()=>{
+          guide.texts[pi]=ed.textContent||"";
+          // invalida streams desta guia (texto mudou)
+          gState.tokenStream = []; gState.tokenCursor = [];
+          saveAll();
+        });
+      })(guide, i);
+      d.appendChild(ed);
+
+      const tools=document.createElement("div"); tools.className="page-tools";
+      const b1=document.createElement("button"); b1.type="button"; b1.className="btn-secondary"; b1.textContent="Copiar seleção";
+      b1.addEventListener("click",()=>{ const sel=window.getSelection(); const txt=sel&&sel.rangeCount?(d.contains(sel.getRangeAt(0).commonAncestorContainer)?sel.toString():""):""; if(!txt){alert("Selecione um trecho nesta página.");return;} navigator.clipboard.writeText(txt); });
+      const b2=document.createElement("button"); b2.type="button"; b2.className="btn-secondary"; b2.textContent="Copiar página";
+      b2.addEventListener("click",()=>navigator.clipboard.writeText(ed.textContent||""));
+      tools.appendChild(b1); tools.appendChild(b2); d.appendChild(tools);
+
+      body.appendChild(d);
+    }
+    wrap.appendChild(body);
+
+    // primeira render da tabela
+    renderTable();
+
+    return wrap;
+  }
+
+  function rebuildGuides(){
+    guidesContainer.innerHTML="";
+    if(!allDocs.length){
+      guidesContainer.innerHTML = '<div class="muted">Carregue PDFs para ver as GUIAS aqui.</div>';
+      panelTitle.textContent = "Resultados (nenhum documento)";
+      return;
+    }
+    for(const g of allDocs){ // garantir estado
+      ensureGuideState(g.name);
+    }
+    panelTitle.textContent = `Resultados — ${allDocs.length} arquivo(s)`;
+    for(const guide of allDocs){
+      // compute startIndex cumulativo (só informativo)
+      let start=0;
+      for(const d of allDocs){
+        if(d===guide) break;
+        start+=d.pages;
+      }
+      guide._startIndex = start;
+      guidesContainer.appendChild(renderOneGuide(guide));
+    }
+  }
+
+  // ========= Busca global (visual) =========
+  let flatMarks=[]; let findPos=-1;
+  const isWordChar=ch=>/[A-Za-zÀ-ÿ0-9_]/.test(ch);
+  function clearFind(){ document.querySelectorAll(".editable").forEach(ed=>{}); flatMarks=[]; findPos=-1; findCount.textContent="0/0"; }
+  function escapeHtml(s){return s.replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));}
+  function doFind(q){
+    clearFind(); if(!q) return;
+    const caseS=!!optCase?.checked, whole=!!optWhole?.checked;
+    document.querySelectorAll(".editable").forEach(ed=>{
+      const orig=ed.textContent||""; if(!orig) return;
+      const src=caseS?orig:orig.toLowerCase(), needle=caseS?q:q.toLowerCase(); if(!needle) return;
+      let parts=[], last=0, idx=src.indexOf(needle,0), found=false;
+      while(idx!==-1){
+        if(whole){ const before=orig[idx-1]||"", after=orig[idx+needle.length]||""; if(isWordChar(before)||isWordChar(after)){ idx=src.indexOf(needle,idx+needle.length); continue; } }
+        parts.push(escapeHtml(orig.slice(last,idx)));
+        parts.push(`<mark class="hl">${escapeHtml(orig.slice(idx,idx+needle.length))}</mark>`);
+        last=idx+needle.length; found=true; idx=src.indexOf(needle,last);
+      }
+      parts.push(escapeHtml(orig.slice(last)));
+      if(found){ ed.innerHTML=parts.join(""); flatMarks.push(...ed.querySelectorAll("mark.hl")); }
+    });
+    if(flatMarks.length){ findPos=0; activateMark(findPos,true); }
+    findCount.textContent=`${flatMarks.length?1:0}/${flatMarks.length}`;
+  }
+  function activateMark(i,open){
+    flatMarks.forEach(m=>m.classList.remove("active"));
+    const m=flatMarks[i]; if(!m) return;
+    m.classList.add("active");
+    if(open){ const block=m.closest("details.page"); if(block&&!block.open) block.open=true; }
+    m.scrollIntoView({behavior:"smooth",block:"center"});
+    findCount.textContent=`${i+1}/${flatMarks.length}`;
+  }
+  function findNext(){ if(!flatMarks.length) return; findPos=(findPos+1)%flatMarks.length; activateMark(findPos,true); }
+  function findPrev(){ if(!flatMarks.length) return; findPos=(findPos-1+flatMarks.length)%flatMarks.length; activateMark(findPos,true); }
+  findInput.addEventListener("input",()=>doFind(findInput.value.trim()));
+  findNextBtn.addEventListener("click",findNext);
+  findPrevBtn.addEventListener("click",findPrev);
+  findClearBtn.addEventListener("click",()=>{ findInput.value=""; clearFind(); findInput.focus(); });
+  document.addEventListener("keydown",(e)=>{
+    if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="f"){ e.preventDefault(); findInput.focus(); findInput.select(); return; }
+    if(e.key==="Enter" && document.activeElement===findInput){ e.preventDefault(); if(e.shiftKey) findPrev(); else findNext(); return; }
+    if(e.key==="Enter" && !e.ctrlKey && !e.metaKey && !e.altKey){
+      const q=(findInput.value||"").trim(); if(!q) return;
+      if(optEnterNav && optEnterNav.checked){ e.preventDefault(); if(e.shiftKey) findPrev(); else findNext(); }
+    }
+  });
+
+  // ========= Processamento de PDFs =========
+  async function processOnePDF(file){
+    let pdf;
+    try{
+      const ab=await file.arrayBuffer();
+      pdf=await pdfjsLib.getDocument({data:ab}).promise;
+    }catch(e){ showError("Falha ao abrir PDF. "+(e&&e.message||e)); return null; }
+
+    const total=pdf.numPages;
+    const lang=(langSelect.value||"por+eng"), mode=(modeSelect.value||"auto");
+    let dpi = Math.max(72, Math.min(360, parseInt(dpiInput.value||"200",10)));
+    if (hiQuality.checked) dpi = Math.max(dpi, 240);
+    const scale = dpi/72;
+    const psm = Number(psmSelect.value||6);
+
+    const texts=[];
+    for(let i=1;i<=total;i++){
+      setProgress(`Processando ${file.name} — página ${i}/${total}…`, (i-1)/total);
+      const page=await pdf.getPage(i);
+
+      let t=""; 
+      if(mode!=="ocr"){ try{ t=await extractTextViaPDFjs(page); }catch{} }
+      const empty=!t || t.replace(/\s/g,"")==="";
+      if(mode==="ocr" || (mode==="auto" && empty)){
+        setProgress(`OCR ${file.name} — ${i}/${total}…`, (i-1+0.15)/total);
+        try{ t = await ocrPageViaTesseract(page, lang, scale, psm, hiQuality.checked); }catch{ t="(erro no OCR)"; }
+      }
+      texts.push(t||"");
+    }
+
+    return { name:file.name, pages:total, texts };
+  }
+
+  convertBtn.addEventListener("click", async ()=>{
+    clearError();
+    try{
+      const files = Array.from(fileInput.files||[]);
+      if(!files.length){ alert("Selecione até 50 PDFs."); return; }
+      if(files.length>50){ alert("Selecione no máximo 50 PDFs."); return; }
+      const existing = new Set(allDocs.map(d=>d.name.toLowerCase()));
+      const queue = files.filter(f=>!existing.has(f.name.toLowerCase()));
+      if(!queue.length){ alert("Todos os PDFs selecionados já foram carregados."); return; }
+
+      const newDocs=[];
+      for(let i=0;i<queue.length;i++){
+        setProgress(`Abrindo ${queue[i].name} (${i+1}/${queue.length})…`, i/queue.length);
+        const doc=await processOnePDF(queue[i]);
+        if(doc) newDocs.push(doc);
+      }
+      allDocs.push(...newDocs);
+      panelTitle.textContent = `Resultados — ${allDocs.length} arquivo(s)`;
+      setProgress("✅ Pronto! Edite, busque e use os filtros locais.",1);
+      rebuildGuides();
+      saveAll();
+    }catch(e){ console.error(e); showError(e); setProgress("❌ Erro.",null); }
+  });
+
+  // ========= Diag =========
+  diagBtn.addEventListener("click",()=>{
+    const report=[];
+    try{ report.push("pdfjsLib: "+!!window.pdfjsLib);}catch(e){report.push("pdfjsLib erro: "+e)}
+    try{ report.push("workerSrc: "+(pdfjsLib?.GlobalWorkerOptions?.workerSrc||"(vazio)")); }catch(e){ report.push("workerSrc erro: "+e); }
+    try{ report.push("Tesseract: "+!!window.Tesseract);}catch(e){report.push("Tesseract erro: "+e)}
+    report.push("storageMode: localStorage");
+    showError("Diagnóstico:\n"+report.join("\n"));
+  });
+
+  // ========= Persistência =========
+  function saveAll(){
+    const state={ allDocs, docCols };
+    try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); saveState.textContent="✔️ salvo"; }catch{ saveState.textContent="⚠️ não salvo"; }
+  }
+  function loadAll(){
+    try{
+      const raw=localStorage.getItem(LS_KEY);
+      if(!raw) return;
+      const s=JSON.parse(raw);
+      allDocs=s.allDocs||[];
+      docCols=s.docCols||{};
+    }catch{}
+  }
+
+  (function init(){
+    loadAll();
+    rebuildGuides();
+    console.log("✅ GUIAS com filtros locais prontos.");
+  })();
+  </script>
+</body>
+</html>
